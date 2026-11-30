@@ -38,11 +38,11 @@ with st.sidebar:
 st.subheader("🔍 Target Role, Company & Indeed Search Filters")
 r_col1, r_col2, r_col3, r_col4 = st.columns([2, 2, 2, 1])
 with r_col1:
-    target_role = st.text_input("Target Job Title / Role", value="")
+    target_role = st.text_input("Target Job Title / Role", value="Data and Business Analyst")
 with r_col2:
     target_company = st.text_input("Company Name (Optional)", value="", placeholder="Auto-detected from JD if blank")
 with r_col3:
-    target_location = st.text_input("City, State or Zip (Optional)", value="", NV")
+    target_location = st.text_input("City, State or Zip (Optional)", value="Las Vegas, NV")
 with r_col4:
     st.write("")
     st.write("")
@@ -550,89 +550,73 @@ _synced_jd = _find_session_value(
     "",
 )
 
-# ==========================================================
-# TAILORED COVER LETTER & PDF EXPORT (BLANK DEFAULTS)
-# ==========================================================
-import re as _cl_re
-import streamlit as _cl_st
-from analyzer import build_cover_letter_text as _build_cl, generate_cover_letter_pdf as _gen_cl_pdf
-
-def _find_resume_ref():
-    for k, v in _cl_st.session_state.items():
-        kl = str(k).lower()
-        if any(tok in kl for tok in ["tailored_resume", "prescriptive_resume", "resume_data", "generated_resume"]):
-            if isinstance(v, (dict, str)) and v:
-                return v
-    for k, v in _cl_st.session_state.items():
-        kl = str(k).lower()
-        if "resume" in kl and "upload" not in kl and isinstance(v, (dict, str)) and v:
-            return v
-    return None
-
 _cl_st.divider()
 _cl_st.subheader("Tailored Cover Letter & PDF Export")
 
-_c1, _c2, _c3 = _cl_st.columns(3)
-with _c1:
+_cl_col1, _cl_col2, _cl_col3 = _cl_st.columns(3)
+with _cl_col1:
     _cl_role = _cl_st.text_input(
         "Target Job Title (Cover Letter)",
-        value="",
-        placeholder="",
-        key="cl_role_blank_final",
+        value=_synced_role,
+        key="cl_target_role",
     )
-with _c2:
+with _cl_col2:
     _cl_company = _cl_st.text_input(
         "Company Name",
-        value="",
-        placeholder="",
-        key="cl_company_blank_final",
+        value=_synced_company,
+        placeholder="e.g., Keller Williams Realty",
+        key="cl_company_name",
     )
-with _c3:
+with _cl_col3:
     _cl_manager = _cl_st.text_input(
         "Hiring Manager / Recruiter",
-        value="",
-        placeholder="",
-        key="cl_manager_blank_final",
+        value="Hiring Manager",
+        placeholder="e.g., Lance Wilson",
+        key="cl_hiring_manager",
     )
 
-_cl_jd = _cl_st.text_area(
-    "Job Description Focus",
-    value="",
-    height=120,
-    placeholder="",
-    key="cl_jd_blank_final",
+_cl_jd_override = _cl_st.text_area(
+    "Job Description Focus (Auto-uses your main JD if left blank)",
+    value=_synced_jd,
+    height=110,
+    placeholder="Paste or review the job description here so the cover letter highlights matching skills, tools, and priorities...",
+    key="cl_jd_focus_input",
 )
+
+_active_jd = _cl_jd_override.strip() or _synced_jd
 
 _letter_obj = _build_cl(
     target_role=_cl_role,
-    company_name=_cl_company,
-    job_description=_cl_jd,
-    hiring_manager=_cl_manager,
-    resume_context=_find_resume_ref(),
+    company_name=_cl_company if _cl_company.strip() else "Hiring Team",
+    job_description=_active_jd,
+    hiring_manager=_cl_manager if _cl_manager.strip() else "Hiring Manager",
 )
 
-_edited_letter = _cl_st.text_area(
-    "Tailored Cover Letter Preview (Editable Before PDF Download)",
+_cl_st.caption(
+    "JD Focus Matched: "
+    + ", ".join(t.title() for t in _letter_obj["topics"])
+    + "  |  Tools Highlighted: "
+    + ", ".join(_letter_obj["tools"])
+)
+
+_edited_cl_text = _cl_st.text_area(
+    "Review or Edit Cover Letter Before Downloading PDF",
     value=_letter_obj["full_text"],
-    height=330,
-    key="cl_preview_blank_final",
+    height=320,
+    key="cl_editable_preview",
 )
 
-_parts = [p.strip() for p in _edited_letter.strip().split("\n\n") if p.strip()]
-if len(_parts) >= 7:
-    _letter_obj["paragraphs"] = _parts[5:-2]
-    _letter_obj["target_role"] = _cl_role.strip()
-    _letter_obj["company_name"] = _cl_company.strip()
-    _letter_obj["hiring_manager"] = _cl_manager.strip()
+_blocks = [b.strip() for b in _edited_cl_text.strip().split("\n\n") if b.strip()]
+if len(_blocks) >= 7:
+    _letter_obj["paragraphs"] = _blocks[5:-2]
 
-_slug = _cl_re.sub(r"[^A-Za-z0-9]+", "_", _cl_role.strip() or "Cover_Letter").strip("_")
-_pdf_bytes = _gen_cl_pdf(_letter_obj)
+_safe_role_slug = _cl_re.sub(r"[^A-Za-z0-9]+", "_", _cl_role.strip() or "Role").strip("_")
+_cl_pdf_bytes = _gen_cl_pdf(_letter_obj)
 
 _cl_st.download_button(
     label="Download Cover Letter (PDF)",
-    data=_pdf_bytes,
-    file_name=f"Mark_Recio_{_slug}.pdf",
+    data=_cl_pdf_bytes,
+    file_name=f"Mark_Recio_Cover_Letter_{_safe_role_slug}.pdf",
     mime="application/pdf",
-    key="cl_download_pdf_blank_final",
+    key="download_cover_letter_pdf_btn",
 )
-
