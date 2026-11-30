@@ -524,86 +524,86 @@ if analyze_btn:
         )
 
 # ==========================================================
-# COVER LETTER UI & PDF DOWNLOAD (AUTO-SYNCED WITH ROLE & JD)
+# COVER LETTER UI & PDF DOWNLOAD (RESUMES + JD ALIGNED)
 # ==========================================================
 import re as _cl_re
 import streamlit as _cl_st
 from analyzer import build_cover_letter_text as _build_cl, generate_cover_letter_pdf as _gen_cl_pdf
 
-def _find_session_value(keys_list, default_val=""):
-    for k in keys_list:
-        val = _cl_st.session_state.get(k)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return default_val
+def _scan_session_for_text(hints):
+    for k, v in _cl_st.session_state.items():
+        k_low = str(k).lower()
+        if any(h in k_low for h in hints) and isinstance(v, str) and v.strip():
+            return v.strip()
+    return ""
 
-_synced_role = _find_session_value(
-    ["target_role", "role_title", "job_title", "selected_role", "target_job_title"],
-    "Data and Business Analyst",
-)
-_synced_company = _find_session_value(
-    ["company_name", "company", "target_company", "employer_name"],
-    "",
-)
-_synced_jd = _find_session_value(
-    ["job_description", "jd_text", "job_desc", "pasted_jd", "description_input"],
-    "",
-)
+def _scan_session_for_resume_obj():
+    for k, v in _cl_st.session_state.items():
+        k_low = str(k).lower()
+        if "resume" in k_low and isinstance(v, (dict, str)) and v:
+            return v
+    return None
+
+_auto_role = _scan_session_for_text(["role", "title", "position"]) or "Data and Business Analyst"
+_auto_company = _scan_session_for_text(["company", "employer", "org"])
+_auto_jd = _scan_session_for_text(["jd", "job_desc", "description", "posting"])
+_auto_resume_ctx = _scan_session_for_resume_obj()
 
 _cl_st.divider()
 _cl_st.subheader("Tailored Cover Letter & PDF Export")
 
-_cl_col1, _cl_col2, _cl_col3 = _cl_st.columns(3)
-with _cl_col1:
+_cl_c1, _cl_c2, _cl_c3 = _cl_st.columns(3)
+with _cl_c1:
     _cl_role = _cl_st.text_input(
-        "Target Job Title (Cover Letter)",
-        value=_synced_role,
-        key="cl_target_role",
+        "Target Job Title (Matches Resume)",
+        value=_auto_role,
+        key="cl_target_role_v2",
     )
-with _cl_col2:
+with _cl_c2:
     _cl_company = _cl_st.text_input(
         "Company Name",
-        value=_synced_company,
+        value=_auto_company,
         placeholder="e.g., Keller Williams Realty",
-        key="cl_company_name",
+        key="cl_company_name_v2",
     )
-with _cl_col3:
+with _cl_c3:
     _cl_manager = _cl_st.text_input(
         "Hiring Manager / Recruiter",
         value="Hiring Manager",
         placeholder="e.g., Lance Wilson",
-        key="cl_hiring_manager",
+        key="cl_hiring_manager_v2",
     )
 
-_cl_jd_override = _cl_st.text_area(
-    "Job Description Focus (Auto-uses your main JD if left blank)",
-    value=_synced_jd,
-    height=110,
-    placeholder="Paste or review the job description here so the cover letter highlights matching skills, tools, and priorities...",
-    key="cl_jd_focus_input",
+_cl_jd_input = _cl_st.text_area(
+    "Job Description (Focuses Cover Letter on Role Requirements)",
+    value=_auto_jd,
+    height=120,
+    placeholder="Paste the job description here so the cover letter aligns with the exact duties, tools, and priorities...",
+    key="cl_jd_input_v2",
 )
 
-_active_jd = _cl_jd_override.strip() or _synced_jd
+_effective_jd = _cl_jd_input.strip() or _auto_jd
 
 _letter_obj = _build_cl(
     target_role=_cl_role,
     company_name=_cl_company if _cl_company.strip() else "Hiring Team",
-    job_description=_active_jd,
+    job_description=_effective_jd,
     hiring_manager=_cl_manager if _cl_manager.strip() else "Hiring Manager",
+    resume_context=_auto_resume_ctx,
 )
 
 _cl_st.caption(
-    "JD Focus Matched: "
-    + ", ".join(t.title() for t in _letter_obj["topics"])
-    + "  |  Tools Highlighted: "
-    + ", ".join(_letter_obj["tools"])
+    "Aligned JD & Resume Focus: "
+    + ", ".join(c.title() for c in _letter_obj["competencies"])
+    + "  |  Tools: "
+    + ", ".join(_letter_obj["tools"][:5])
 )
 
 _edited_cl_text = _cl_st.text_area(
     "Review or Edit Cover Letter Before Downloading PDF",
     value=_letter_obj["full_text"],
-    height=320,
-    key="cl_editable_preview",
+    height=330,
+    key="cl_editable_preview_v2",
 )
 
 _blocks = [b.strip() for b in _edited_cl_text.strip().split("\n\n") if b.strip()]
@@ -618,5 +618,5 @@ _cl_st.download_button(
     data=_cl_pdf_bytes,
     file_name=f"Mark_Recio_Cover_Letter_{_safe_role_slug}.pdf",
     mime="application/pdf",
-    key="download_cover_letter_pdf_btn",
+    key="download_cover_letter_pdf_btn_v2",
 )
