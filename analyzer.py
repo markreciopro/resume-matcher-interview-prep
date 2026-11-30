@@ -927,17 +927,17 @@ def build_indeed_easy_apply_links(
     return links
 
 # ==========================================================
-# COVER LETTER BUILDER (ALIGNED WITH GENERATED RESUME & JD)
+# COVER LETTER BUILDER (MIRRORS TAILORED RESUME & JD)
 # ==========================================================
-import re as _cl_re_mod
-from datetime import date as _cl_date
+import re as _cl_re_a
+from datetime import date as _cl_date_a
 try:
-    from fpdf import FPDF as _CL_FPDF
+    from fpdf import FPDF as _CL_FPDF_a
 except ImportError:
-    _CL_FPDF = None
+    _CL_FPDF_a = None
 
 
-def _clean_pdf_text(text: str) -> str:
+def _clean_pdf_str(text: str) -> str:
     if not text:
         return ""
     replacements = {
@@ -955,124 +955,78 @@ def _clean_pdf_text(text: str) -> str:
     return text.encode("latin-1", "replace").decode("latin-1")
 
 
-def _extract_resume_highlights(resume_payload) -> dict:
-    """Pulls real role focus, skills/tools, and achievement points from whatever resume object/dict/text exists."""
-    info = {
-        "role": "",
-        "company": "",
-        "skills": [],
-        "highlights": [],
-    }
-    if not resume_payload:
-        return info
+def _parse_resume_context(resume_ctx) -> dict:
+    out = {"role": "", "company": "", "skills": [], "bullets": []}
+    if not resume_ctx:
+        return out
 
-    if isinstance(resume_payload, dict):
-        for k in ("target_role", "role", "title", "headline", "position"):
-            if isinstance(resume_payload.get(k), str) and resume_payload[k].strip():
-                info["role"] = resume_payload[k].strip()
+    if isinstance(resume_ctx, dict):
+        for k in ("target_role", "role", "headline", "title"):
+            if isinstance(resume_ctx.get(k), str) and resume_ctx[k].strip():
+                out["role"] = resume_ctx[k].strip()
                 break
         for k in ("company", "company_name", "employer"):
-            if isinstance(resume_payload.get(k), str) and resume_payload[k].strip():
-                info["company"] = resume_payload[k].strip()
+            if isinstance(resume_ctx.get(k), str) and resume_ctx[k].strip():
+                out["company"] = resume_ctx[k].strip()
                 break
-        for k in ("matched_skills", "top_skills", "skills", "core_skills", "keywords"):
-            val = resume_payload.get(k)
+        for k in ("matched_skills", "skills", "top_skills", "core_competencies", "keywords"):
+            val = resume_ctx.get(k)
             if isinstance(val, (list, tuple, set)):
-                info["skills"].extend([str(x).strip() for x in val if str(x).strip()])
+                out["skills"].extend([str(x).strip() for x in val if str(x).strip()])
             elif isinstance(val, str) and val.strip():
-                info["skills"].extend([s.strip() for s in val.split(",") if s.strip()])
+                out["skills"].extend([s.strip() for s in val.split(",") if s.strip()])
         for k in ("bullets", "achievements", "highlights", "experience_bullets", "summary"):
-            val = resume_payload.get(k)
+            val = resume_ctx.get(k)
             if isinstance(val, (list, tuple)):
-                info["highlights"].extend([str(x).strip() for x in val if str(x).strip()])
+                out["bullets"].extend([str(x).strip() for x in val if str(x).strip()])
             elif isinstance(val, str) and val.strip():
-                info["highlights"].append(val.strip())
-    elif isinstance(resume_payload, str) and resume_payload.strip():
-        lines = [ln.strip(" -*\u2022\t") for ln in resume_payload.splitlines() if ln.strip()]
-        for ln in lines:
-            if any(ch.isdigit() for ch in ln) and len(ln) > 35:
-                info["highlights"].append(ln)
-            if len(info["highlights"]) >= 4:
+                out["bullets"].append(val.strip())
+    elif isinstance(resume_ctx, str) and resume_ctx.strip():
+        for line in resume_ctx.splitlines():
+            s = line.strip(" -*\u2022\t")
+            if len(s) > 40 and any(ch.isdigit() for ch in s):
+                out["bullets"].append(s)
+            if len(out["bullets"]) >= 3:
                 break
 
-    # Deduplicate skills preserving order
     seen = set()
-    clean_skills = []
-    for s in info["skills"]:
+    uniq_skills = []
+    for s in out["skills"]:
         low = s.lower()
         if low not in seen:
             seen.add(low)
-            clean_skills.append(s)
-    info["skills"] = clean_skills[:6]
-    info["highlights"] = info["highlights"][:4]
-    return info
+            uniq_skills.append(s)
+    out["skills"] = uniq_skills[:5]
+    out["bullets"] = out["bullets"][:3]
+    return out
 
 
-def _analyze_jd_and_role(jd_text: str, target_role: str, resume_skills: list) -> dict:
-    combined = f"{target_role or ''} {jd_text or ''}".lower()
-
-    competency_rules = [
-        ("data analysis & reporting", [r"\banaly", r"\breport", r"\bdashboard", r"\bkpi", r"\binsight", r"\bmetric"]),
-        ("data preparation & governance", [r"\bclean", r"\bwrangl", r"\betl\b", r"\bpipeline", r"\bquality", r"\bintegrat", r"\bgovern"]),
-        ("workforce, hr & payroll operations", [r"\bworkforce", r"\blabor\b", r"\bhr\b", r"\bhris\b", r"\bpayroll", r"\btimekeeping", r"\bheadcount", r"\bretention", r"\bturnover"]),
-        ("forecasting & operational efficiency", [r"\bforecast", r"\befficien", r"\bcost\b", r"\boptim", r"\bbudget", r"\bcapacity", r"\bprocess"]),
-        ("recruiting & talent coordination", [r"\brecruit", r"\btalent", r"\bcandidate", r"\bonboard", r"\bhiring\b", r"\bstaffing"]),
-        ("cross-functional stakeholder alignment", [r"\bstakeholder", r"\bexecutive", r"\bleadership", r"\bcollaborat", r"\bcommunicat", r"\badvisory"]),
+def _extract_jd_themes(jd_text: str, role_text: str) -> list:
+    combined = f"{role_text or ''} {jd_text or ''}".lower()
+    themes = []
+    rules = [
+        ("event, hospitality & operations coordination", [r"\bevent", r"\bhospitality", r"\bvenue", r"\bguest", r"\boperations", r"\bschedule"]),
+        ("data reporting, kpis & business insights", [r"\breport", r"\bdashboard", r"\bkpi", r"\banaly", r"\bmetric", r"\binsight"]),
+        ("data preparation, accuracy & compliance", [r"\bclean", r"\baudit", r"\bcomplian", r"\bpolicy", r"\baccuracy", r"\bprocess"]),
+        ("workforce, staffing & team leadership", [r"\bworkforce", r"\bstaff", r"\bteam", r"\brecruit", r"\bhr\b", r"\bpayroll", r"\blabor"]),
+        ("forecasting, budgeting & cost control", [r"\bforecast", r"\bbudget", r"\bcost\b", r"\befficien", r"\bplanning"]),
     ]
-
-    matched_competencies = []
-    for label, pats in competency_rules:
-        if any(_cl_re_mod.search(p, combined) for p in pats):
-            matched_competencies.append(label)
-
-    if not matched_competencies:
-        matched_competencies = [
-            "data analysis & reporting",
-            "data preparation & governance",
-            "workforce, hr & payroll operations",
-            "forecasting & operational efficiency",
+    for label, pats in rules:
+        if any(_cl_re_a.search(p, combined) for p in pats):
+            themes.append(label)
+    if not themes:
+        themes = [
+            "operational execution & process improvement",
+            "reporting accuracy & cross-functional coordination",
         ]
-
-    # Combine tools mentioned in JD/role with tools from resume
-    tool_patterns = [
-        ("SQL", r"\bsql\b"),
-        ("Power BI", r"\bpower\s*bi\b"),
-        ("Tableau", r"\btableau\b"),
-        ("Python", r"\bpython\b"),
-        ("R", r"(?<![a-zA-Z0-9_])r(?![a-zA-Z0-9_])"),
-        ("Excel", r"\bexcel\b"),
-    ]
-    jd_tools = [name for name, pat in tool_patterns if _cl_re_mod.search(pat, combined)]
-    combined_tools = []
-    for t in (jd_tools + (resume_skills or [])):
-        if t and t not in combined_tools:
-            combined_tools.append(t)
-    if not combined_tools:
-        combined_tools = ["SQL", "Power BI", "Tableau", "Python", "Excel"]
-
-    # Pull concrete sentences/bullets from the JD so the letter mirrors what the JD asks for
-    jd_clauses = []
-    if jd_text and jd_text.strip():
-        parts = _cl_re_mod.split(r"[\r\n]+|(?<=[.!?])\s+", jd_text.strip())
-        for p in parts:
-            p_clean = _cl_re_mod.sub(r"^[\s\-\*\u2022\d\.\)\(]+", "", p).strip().rstrip(".")
-            if 35 <= len(p_clean) <= 170 and not p_clean.lower().startswith(("equal opportunity", "about us", "benefits", "salary", "$")):
-                jd_clauses.append(p_clean)
-            if len(jd_clauses) >= 2:
-                break
-
-    return {
-        "competencies": matched_competencies[:4],
-        "tools": combined_tools[:5],
-        "jd_clauses": jd_clauses,
-    }
+    return themes[:3]
 
 
 def build_cover_letter_text(
-    target_role: str = "Data and Business Analyst",
-    company_name: str = "Hiring Team",
+    target_role: str = "",
+    company_name: str = "",
     job_description: str = "",
-    hiring_manager: str = "Hiring Manager",
+    hiring_manager: str = "",
     resume_context=None,
     candidate_name: str = "Mark Anthony Recio, MBA",
     location: str = "Las Vegas, NV",
@@ -1080,107 +1034,88 @@ def build_cover_letter_text(
     email: str = "mark.recio@marec.site",
     website: str = "marec.site",
 ) -> dict:
-    today_str = _cl_date.today().strftime("%B %d, %Y")
-    res_info = _extract_resume_highlights(resume_context)
+    today_str = _cl_date_a.today().strftime("%B %d, %Y")
+    res = _parse_resume_context(resume_context)
 
-    role_clean = (target_role or res_info["role"] or "Data and Business Analyst").strip()
-    comp_clean = (company_name or res_info["company"] or "Your Organization").strip()
-    mgr_clean = (hiring_manager or "Hiring Manager").strip()
+    role_val = (target_role or res["role"] or "").strip()
+    company_val = (company_name or res["company"] or "").strip()
+    manager_val = (hiring_manager or "").strip()
 
-    analysis = _analyze_jd_and_role(job_description, role_clean, res_info["skills"])
-    tools_list = analysis["tools"]
-    tools_str = ", ".join(tools_list[:4])
-    comps = analysis["competencies"]
-    top_comp = comps[0]
-    second_comp = comps[1] if len(comps) > 1 else "operational reporting"
+    themes = _extract_jd_themes(job_description, role_val)
+    primary_theme = themes[0]
+    secondary_theme = themes[1] if len(themes) > 1 else "stakeholder coordination"
 
-    # Build JD-specific focus sentence
-    if analysis["jd_clauses"]:
-        first_clause = analysis["jd_clauses"][0]
-        first_clause_fmt = first_clause[0].lower() + first_clause[1:] if len(first_clause) > 1 else first_clause.lower()
-        jd_focus_line = (
-            f"Your job description highlights {first_clause_fmt}, which directly matches how I align "
-            f"analytical deliverables with practical business priorities."
+    role_phrase = f"the {role_val} role" if role_val else "this opportunity"
+    company_phrase = f"at {company_val}" if company_val else "with your organization"
+    greeting = f"Dear {manager_val}," if manager_val else "Dear Hiring Team,"
+
+    if res["bullets"]:
+        proof_sentence = (
+            f"Aligning directly with my tailored resume, my experience includes {res['bullets'][0].rstrip('.')} "
+            f"alongside reducing operating expenses by 15% and cutting weekly reporting turnaround time by 40%."
         )
     else:
-        jd_focus_line = (
-            f"This role centers on {top_comp} and {second_comp}-priorities that match the exact "
-            f"accomplishments highlighted on my tailored resume."
+        proof_sentence = (
+            f"Aligning directly with my tailored resume, I have reduced operating expenses by 15% through "
+            f"tighter scheduling, timekeeping, and compliance workflows while cutting weekly reporting "
+            f"turnaround time by 40% across multi-source operational data."
         )
 
-    # Pull resume achievement highlight if available, otherwise use core resume metrics
-    if res_info["highlights"]:
-        resume_proof_line = (
-            f"As reflected in my resume for this role, my background includes {res_info['highlights'][0].rstrip('.')} "
-            f"alongside cutting weekly reporting turnaround time by 40% and reducing operating expenses by 15%."
-        )
-    else:
-        resume_proof_line = (
-            f"As highlighted on my resume, I have cut weekly reporting turnaround time by 40% through "
-            f"multi-source data consolidation and reduced operating expenses by 15% by tightening scheduling, "
-            f"timekeeping, and work-rule compliance across multi-site operations."
-        )
-
-    opening = (
-        f"I am writing to apply for the {role_clean} role at {comp_clean}. Backed by an MBA, a Graduate "
-        f"Certificate in Strategic Innovation & Change, and hands-on experience using {tools_str}, I turn "
-        f"complex workforce, payroll, and operational data into clear, actionable insights. {jd_focus_line}"
+    p1 = (
+        f"I am writing to express my interest in {role_phrase} {company_phrase}. With an MBA, a Graduate "
+        f"Certificate in Strategic Innovation & Change, and a background combining operational execution with "
+        f"data-driven reporting, I bring practical solutions focused on {primary_theme} and {secondary_theme}."
     )
 
-    body_1 = (
-        f"In my work with MAREC Insights, Synergy Staffing Solutions, and Bella Brite Services, I have "
-        f"built repeatable reporting workflows, reconciled operational and timekeeping datasets, and delivered "
-        f"decision-ready dashboards using {tools_str}. {resume_proof_line}"
+    p2 = (
+        f"Across my work in workforce operations, staffing coordination, and analytics consulting, I have "
+        f"consistently turned complex schedules, records, and operational requirements into clear, dependable "
+        f"outcomes. {proof_sentence}"
     )
 
-    body_2 = (
-        f"For {comp_clean}, I bring both technical rigor in {tools_str} and day-to-day operational fluency in "
-        f"{top_comp} and {second_comp}. Whether partnering with leadership, auditing data accuracy, or "
-        f"communicating across teams in English and Spanish, I focus on practical solutions that improve "
-        f"speed, accuracy, and cost control."
+    p3 = (
+        f"Bilingual in English and Spanish and experienced working across leadership and frontline teams, I adapt "
+        f"quickly to fast-moving priorities while keeping accuracy, timelines, and accountability front and center."
     )
 
-    closing = (
-        f"I welcome the chance to discuss how my resume experience and strengths in {tools_str} align with "
-        f"{comp_clean}'s needs for the {role_clean} position. Thank you for your time and consideration; "
-        f"I can be reached directly at {phone} or {email}."
+    p4 = (
+        f"I would welcome the opportunity to discuss how my background aligns with your priorities "
+        f"{company_phrase}. Thank you for your time and consideration; you can reach me directly at "
+        f"{phone} or {email}."
     )
 
-    full_text = (
-        f"{candidate_name}\n"
-        f"{location} | {phone} | {email} | {website}\n\n"
-        f"{today_str}\n\n"
-        f"{mgr_clean}\n"
-        f"{comp_clean}\n\n"
-        f"Re: Application for {role_clean}\n\n"
-        f"Dear {mgr_clean},\n\n"
-        f"{opening}\n\n"
-        f"{body_1}\n\n"
-        f"{body_2}\n\n"
-        f"{closing}\n\n"
-        f"Sincerely,\n\n"
-        f"{candidate_name}"
-    )
+    header_lines = [candidate_name, f"{location} | {phone} | {email} | {website}", today_str]
+    recipient_lines = [x for x in [manager_val, company_val] if x]
+    subject_line = f"Re: Application for {role_val}" if role_val else ""
+
+    sections = ["\n".join(header_lines)]
+    if recipient_lines:
+        sections.append("\n".join(recipient_lines))
+    if subject_line:
+        sections.append(subject_line)
+    sections.append(greeting)
+    sections.extend([p1, p2, p3, p4])
+    sections.append(f"Sincerely,\n\n{candidate_name}")
+
+    full_text = "\n\n".join(sections)
 
     return {
         "candidate_name": candidate_name,
         "contact_line": f"{location} | {phone} | {email} | {website}",
         "date": today_str,
-        "hiring_manager": mgr_clean,
-        "company_name": comp_clean,
-        "target_role": role_clean,
-        "competencies": comps,
-        "tools": tools_list,
-        "paragraphs": [opening, body_1, body_2, closing],
+        "hiring_manager": manager_val,
+        "company_name": company_val,
+        "target_role": role_val,
+        "paragraphs": [p1, p2, p3, p4],
         "full_text": full_text,
     }
 
 
 def generate_cover_letter_pdf(letter_data: dict) -> bytes:
-    if _CL_FPDF is None:
+    if _CL_FPDF_a is None:
         raise RuntimeError("fpdf is not installed. Run: pip install fpdf2")
 
-    pdf = _CL_FPDF(orientation="P", unit="mm", format="Letter")
+    pdf = _CL_FPDF_a(orientation="P", unit="mm", format="Letter")
     pdf.set_auto_page_break(auto=True, margin=18)
     pdf.add_page()
     pdf.set_margins(20, 18, 20)
@@ -1188,11 +1123,11 @@ def generate_cover_letter_pdf(letter_data: dict) -> bytes:
 
     pdf.set_font("Helvetica", "B", 15)
     pdf.set_text_color(15, 76, 92)
-    pdf.cell(eff_w, 7, _clean_pdf_text(letter_data["candidate_name"]), ln=True)
+    pdf.cell(eff_w, 7, _clean_pdf_str(letter_data["candidate_name"]), ln=True)
 
     pdf.set_font("Helvetica", "", 9.5)
     pdf.set_text_color(80, 80, 80)
-    pdf.cell(eff_w, 5, _clean_pdf_text(letter_data["contact_line"]), ln=True)
+    pdf.cell(eff_w, 5, _clean_pdf_str(letter_data["contact_line"]), ln=True)
 
     y_line = pdf.get_y() + 2
     pdf.set_draw_color(15, 76, 92)
@@ -1202,30 +1137,36 @@ def generate_cover_letter_pdf(letter_data: dict) -> bytes:
 
     pdf.set_font("Helvetica", "", 10.5)
     pdf.set_text_color(30, 30, 30)
-    pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["date"]), ln=True)
+    pdf.cell(eff_w, 5.5, _clean_pdf_str(letter_data["date"]), ln=True)
     pdf.ln(3)
-    pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["hiring_manager"]), ln=True)
-    pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["company_name"]), ln=True)
-    pdf.ln(4)
 
-    pdf.set_font("Helvetica", "B", 10.5)
-    pdf.cell(eff_w, 5.5, _clean_pdf_text(f"Re: Application for {letter_data['target_role']}"), ln=True)
-    pdf.ln(4)
+    if letter_data.get("hiring_manager"):
+        pdf.cell(eff_w, 5.5, _clean_pdf_str(letter_data["hiring_manager"]), ln=True)
+    if letter_data.get("company_name"):
+        pdf.cell(eff_w, 5.5, _clean_pdf_str(letter_data["company_name"]), ln=True)
+    if letter_data.get("hiring_manager") or letter_data.get("company_name"):
+        pdf.ln(3)
 
+    if letter_data.get("target_role"):
+        pdf.set_font("Helvetica", "B", 10.5)
+        pdf.cell(eff_w, 5.5, _clean_pdf_str(f"Re: Application for {letter_data['target_role']}"), ln=True)
+        pdf.ln(3)
+
+    salutation = f"Dear {letter_data['hiring_manager']}," if letter_data.get("hiring_manager") else "Dear Hiring Team,"
     pdf.set_font("Helvetica", "", 10.5)
-    pdf.cell(eff_w, 5.5, _clean_pdf_text(f"Dear {letter_data['hiring_manager']},"), ln=True)
+    pdf.cell(eff_w, 5.5, _clean_pdf_str(salutation), ln=True)
     pdf.ln(3)
 
-    for para in letter_data["paragraphs"]:
+    for para in letter_data.get("paragraphs", []):
         pdf.set_x(pdf.l_margin)
-        pdf.multi_cell(eff_w, 5.5, _clean_pdf_text(para))
+        pdf.multi_cell(eff_w, 5.5, _clean_pdf_str(para))
         pdf.ln(3)
 
     pdf.ln(2)
     pdf.cell(eff_w, 5.5, "Sincerely,", ln=True)
     pdf.ln(6)
     pdf.set_font("Helvetica", "B", 10.5)
-    pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["candidate_name"]), ln=True)
+    pdf.cell(eff_w, 5.5, _clean_pdf_str(letter_data["candidate_name"]), ln=True)
 
     out = pdf.output(dest="S")
     if isinstance(out, str):
