@@ -550,8 +550,6 @@ _synced_jd = _find_session_value(
     "",
 )
 
-_cl_
-
 # ==========================================================
 # TAILORED COVER LETTER & PDF EXPORT (BLANK UNTIL CLICKED)
 # ==========================================================
@@ -560,8 +558,8 @@ import streamlit as _cl_st
 from analyzer import build_cover_letter_text as _build_cl, generate_cover_letter_pdf as _gen_cl_pdf
 
 
-def _cl_snapshot_resume_state():
-    snap = {"role": "", "company": "", "jd": "", "skills": [], "bullets": [], "raw_text": ""}
+def _cl_gather_context():
+    ctx = {"role": "", "company": "", "jd": "", "skills": [], "bullets": [], "raw_text": ""}
     for k, v in _cl_st.session_state.items():
         kl = str(k).lower()
         if str(k).startswith("cl_") or "cover" in kl:
@@ -569,47 +567,47 @@ def _cl_snapshot_resume_state():
         if isinstance(v, str) and v.strip():
             s = v.strip()
             if any(tok in kl for tok in ("job_desc", "jd_text", "jd", "description", "posting")) and len(s) > 25:
-                if len(s) > len(snap["jd"]):
-                    snap["jd"] = s
+                if len(s) > len(ctx["jd"]):
+                    ctx["jd"] = s
             elif any(tok in kl for tok in ("target_role", "role_title", "job_title", "role")) and len(s) < 120:
-                if not snap["role"]:
-                    snap["role"] = s
+                if not ctx["role"]:
+                    ctx["role"] = s
             elif any(tok in kl for tok in ("company_name", "company", "employer")) and len(s) < 120:
-                if not snap["company"]:
-                    snap["company"] = s
+                if not ctx["company"]:
+                    ctx["company"] = s
             elif any(tok in kl for tok in ("resume", "tailored", "prescriptive", "summary", "bullet")) and len(s) > 35:
-                snap["raw_text"] += "\n" + s
+                ctx["raw_text"] += "\n" + s
         elif isinstance(v, (list, tuple, set)):
             if any(tok in kl for tok in ("skill", "keyword", "match")):
-                snap["skills"].extend([str(x).strip() for x in v if str(x).strip()])
+                ctx["skills"].extend([str(x).strip() for x in v if str(x).strip()])
             elif any(tok in kl for tok in ("bullet", "highlight", "achievement", "tailored")):
-                snap["bullets"].extend([str(x).strip() for x in v if str(x).strip()])
+                ctx["bullets"].extend([str(x).strip() for x in v if str(x).strip()])
         elif isinstance(v, dict) and any(tok in kl for tok in ("resume", "tailored", "analysis", "match")):
             for dk, dv in v.items():
                 dkl = str(dk).lower()
                 if isinstance(dv, str) and dv.strip():
                     if "role" in dkl or "title" in dkl:
-                        snap["role"] = snap["role"] or dv.strip()
+                        ctx["role"] = ctx["role"] or dv.strip()
                     elif "company" in dkl:
-                        snap["company"] = snap["company"] or dv.strip()
+                        ctx["company"] = ctx["company"] or dv.strip()
                     elif len(dv.strip()) > 35:
-                        snap["raw_text"] += "\n" + dv.strip()
+                        ctx["raw_text"] += "\n" + dv.strip()
                 elif isinstance(dv, (list, tuple)):
                     if "skill" in dkl or "keyword" in dkl:
-                        snap["skills"].extend([str(x).strip() for x in dv if str(x).strip()])
+                        ctx["skills"].extend([str(x).strip() for x in dv if str(x).strip()])
                     elif "bullet" in dkl or "highlight" in dkl or "achievement" in dkl:
-                        snap["bullets"].extend([str(x).strip() for x in dv if str(x).strip()])
-    return snap
+                        ctx["bullets"].extend([str(x).strip() for x in dv if str(x).strip()])
+    return ctx
 
 
 _cl_st.divider()
 _cl_st.subheader("Tailored Cover Letter & PDF Export")
-_cl_st.caption("Starts blank. Fill in details if desired and click Generate Cover Letter when ready.")
+_cl_st.caption("Starts blank. Enter details if desired and click Generate Cover Letter when ready.")
 
-if "cl_manual_text" not in _cl_st.session_state:
-    _cl_st.session_state["cl_manual_text"] = ""
-if "cl_manual_meta" not in _cl_st.session_state:
-    _cl_st.session_state["cl_manual_meta"] = {
+if "cl_letter_text" not in _cl_st.session_state:
+    _cl_st.session_state["cl_letter_text"] = ""
+if "cl_letter_meta" not in _cl_st.session_state:
+    _cl_st.session_state["cl_letter_meta"] = {
         "candidate_name": "Mark Anthony Recio, MBA",
         "contact_line": "Las Vegas, NV | (702) 695-8470 | mark.recio@marec.site | marec.site",
         "date": "",
@@ -620,72 +618,72 @@ if "cl_manual_meta" not in _cl_st.session_state:
         "full_text": "",
     }
 
-_c1, _c2, _c3 = _cl_st.columns(3)
-with _c1:
-    _cl_role_in = _cl_st.text_input("Target Job Title (Cover Letter)", value="", placeholder="", key="cl_role_manual_v6")
-with _c2:
-    _cl_company_in = _cl_st.text_input("Company Name", value="", placeholder="", key="cl_company_manual_v6")
-with _c3:
-    _cl_manager_in = _cl_st.text_input("Hiring Manager / Recruiter", value="", placeholder="", key="cl_manager_manual_v6")
+_col_a, _col_b, _col_c = _cl_st.columns(3)
+with _col_a:
+    _in_cl_role = _cl_st.text_input("Target Job Title (Cover Letter)", value="", placeholder="", key="cl_in_role_clean")
+with _col_b:
+    _in_cl_company = _cl_st.text_input("Company Name", value="", placeholder="", key="cl_in_company_clean")
+with _col_c:
+    _in_cl_manager = _cl_st.text_input("Hiring Manager / Recruiter", value="", placeholder="", key="cl_in_manager_clean")
 
-_cl_jd_in = _cl_st.text_area("Job Description Focus", value="", height=110, placeholder="", key="cl_jd_manual_v6")
+_in_cl_jd = _cl_st.text_area("Job Description Focus", value="", height=110, placeholder="", key="cl_in_jd_clean")
 
-_b1, _b2 = _cl_st.columns([1, 1])
-with _b1:
-    _gen_clicked = _cl_st.button("Generate Cover Letter", key="cl_generate_btn_v6")
-with _b2:
-    _clr_clicked = _cl_st.button("Clear Cover Letter", key="cl_clear_btn_v6")
+_btn_a, _btn_b = _cl_st.columns([1, 1])
+with _btn_a:
+    _click_gen = _cl_st.button("Generate Cover Letter", key="cl_btn_gen_clean")
+with _btn_b:
+    _click_clr = _cl_st.button("Clear Cover Letter", key="cl_btn_clr_clean")
 
-if _clr_clicked:
-    _cl_st.session_state["cl_manual_text"] = ""
-    _cl_st.session_state["cl_manual_meta"]["paragraphs"] = []
-    _cl_st.session_state["cl_manual_meta"]["full_text"] = ""
+if _click_clr:
+    _cl_st.session_state["cl_letter_text"] = ""
+    _cl_st.session_state["cl_letter_meta"]["paragraphs"] = []
+    _cl_st.session_state["cl_letter_meta"]["full_text"] = ""
 
-if _gen_clicked:
-    _snap = _cl_snapshot_resume_state()
-    _use_role = _cl_role_in.strip() or _snap["role"]
-    _use_company = _cl_company_in.strip() or _snap["company"]
-    _use_manager = _cl_manager_in.strip()
-    _use_jd = _cl_jd_in.strip() or _snap["jd"]
+if _click_gen:
+    _ctx = _cl_gather_context()
+    _role_final = _in_cl_role.strip() or _ctx["role"]
+    _comp_final = _in_cl_company.strip() or _ctx["company"]
+    _mgr_final = _in_cl_manager.strip()
+    _jd_final = _in_cl_jd.strip() or _ctx["jd"]
 
     _built = _build_cl(
-        target_role=_use_role,
-        company_name=_use_company,
-        job_description=_use_jd,
-        hiring_manager=_use_manager,
-        resume_context=_snap,
+        target_role=_role_final,
+        company_name=_comp_final,
+        job_description=_jd_final,
+        hiring_manager=_mgr_final,
+        resume_context=_ctx,
     )
-    _cl_st.session_state["cl_manual_meta"] = _built
-    _cl_st.session_state["cl_manual_text"] = _built["full_text"]
+    _cl_st.session_state["cl_letter_meta"] = _built
+    _cl_st.session_state["cl_letter_text"] = _built["full_text"]
 
-_cl_box_val = _cl_st.text_area(
+_preview_val = _cl_st.text_area(
     "Cover Letter Preview (Blank Until Generated; Editable Before PDF Export)",
-    value=_cl_st.session_state["cl_manual_text"],
+    value=_cl_st.session_state["cl_letter_text"],
     height=320,
     placeholder="",
-    key="cl_preview_manual_v6",
+    key="cl_preview_clean",
 )
-_cl_st.session_state["cl_manual_text"] = _cl_box_val
+_cl_st.session_state["cl_letter_text"] = _preview_val
 
-_meta = dict(_cl_st.session_state["cl_manual_meta"])
-_meta["target_role"] = _cl_role_in.strip() or _meta.get("target_role", "")
-_meta["company_name"] = _cl_company_in.strip() or _meta.get("company_name", "")
-_meta["hiring_manager"] = _cl_manager_in.strip() or _meta.get("hiring_manager", "")
+_meta_out = dict(_cl_st.session_state["cl_letter_meta"])
+_meta_out["target_role"] = _in_cl_role.strip() or _meta_out.get("target_role", "")
+_meta_out["company_name"] = _in_cl_company.strip() or _meta_out.get("company_name", "")
+_meta_out["hiring_manager"] = _in_cl_manager.strip() or _meta_out.get("hiring_manager", "")
 
-_blocks = [b.strip() for b in _cl_box_val.strip().split("\n\n") if b.strip()]
-if len(_blocks) >= 7:
-    _meta["paragraphs"] = _blocks[5:-2]
-elif _cl_box_val.strip():
-    _meta["paragraphs"] = [_cl_box_val.strip()]
+_paras = [p.strip() for p in _preview_val.strip().split("\n\n") if p.strip()]
+if len(_paras) >= 7:
+    _meta_out["paragraphs"] = _paras[5:-2]
+elif _preview_val.strip():
+    _meta_out["paragraphs"] = [_preview_val.strip()]
 
-if _cl_box_val.strip():
-    _slug = _cl_re.sub(r"[^A-Za-z0-9]+", "_", _meta.get("target_role") or "Cover_Letter").strip("_")
-    _pdf_bytes = _gen_cl_pdf(_meta)
+if _preview_val.strip():
+    _slug = _cl_re.sub(r"[^A-Za-z0-9]+", "_", _meta_out.get("target_role") or "Cover_Letter").strip("_")
+    _pdf_bytes = _gen_cl_pdf(_meta_out)
     _cl_st.download_button(
         label="Download Cover Letter (PDF)",
         data=_pdf_bytes,
         file_name=f"Mark_Recio_{_slug}.pdf",
         mime="application/pdf",
-        key="cl_download_manual_v6",
+        key="cl_dl_clean",
     )
 
