@@ -929,3 +929,191 @@ def build_indeed_easy_apply_links(
 
 
 
+
+# ==========================================================
+# COVER LETTER BUILDER & PDF EXPORTER
+# ==========================================================
+from datetime import date as _cl_date
+try:
+    from fpdf import FPDF as _CL_FPDF
+except ImportError:
+    _CL_FPDF = None
+
+
+def _clean_pdf_text(text: str) -> str:
+    if not text:
+        return ""
+    replacements = {
+        "\u2014": "-",
+        "\u2013": "-",
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2022": "-",
+        "\u00a0": " ",
+    }
+    for k, v in replacements.items():
+        text = text.replace(k, v)
+    return text.encode("latin-1", "replace").decode("latin-1")
+
+
+def build_cover_letter_text(
+    target_role: str = "Data and Business Analyst",
+    company_name: str = "Hiring Team",
+    job_description: str = "",
+    hiring_manager: str = "Hiring Manager",
+    candidate_name: str = "Mark Anthony Recio, MBA",
+    location: str = "Las Vegas, NV",
+    phone: str = "(702) 695-8470",
+    email: str = "mark.recio@marec.site",
+    website: str = "marec.site",
+) -> dict:
+    today_str = _cl_date.today().strftime("%B %d, %Y")
+    role_clean = (target_role or "Data and Business Analyst").strip()
+    comp_clean = (company_name or "Your Organization").strip()
+    mgr_clean = (hiring_manager or "Hiring Manager").strip()
+
+    jd_lower = (job_description or "").lower()
+    focus_skills = []
+    skill_map = [
+        ("power bi", "Power BI"),
+        ("tableau", "Tableau"),
+        ("sql", "SQL"),
+        ("python", "Python"),
+        ("r ", "R"),
+        ("excel", "Advanced Excel"),
+        ("payroll", "payroll & timekeeping reconciliation"),
+        ("hris", "HRIS & workforce reporting"),
+        ("recruit", "recruiting & staffing coordination"),
+        ("forecast", "demand & labor forecasting"),
+        ("compliance", "work-rule compliance auditing"),
+        ("hospitality", "hospitality & multi-site operations"),
+    ]
+    for key, label in skill_map:
+        if key in jd_lower and label not in focus_skills:
+            focus_skills.append(label)
+
+    if not focus_skills:
+        focus_skills = ["SQL", "Power BI", "Tableau", "Python", "workforce & operations analytics"]
+
+    skills_phrase = ", ".join(focus_skills[:4])
+
+    opening = (
+        f"I am writing to express my strong interest in the {role_clean} position at {comp_clean}. "
+        f"With an MBA, a Graduate Certificate in Strategic Innovation & Change, and hands-on experience "
+        f"turning workforce, payroll, and operational data into measurable cost and efficiency gains, "
+        f"I bring an immediate, results-focused analytical toolkit to your team."
+    )
+
+    body_1 = (
+        f"In my recent consulting and workforce analytics work with MAREC Insights and Synergy Staffing Solutions, "
+        f"I consolidated multi-source payroll, recruiting, and operational datasets using {skills_phrase}—cutting "
+        f"weekly reporting turnaround time by 40%. Previously, as Operations & Workforce Coordinator at Bella Brite "
+        f"Services, I optimized crew scheduling, timekeeping, and labor utilization across multi-site Las Vegas "
+        f"operations, reducing operating expenses by 15% while maintaining strict work-rule compliance."
+    )
+
+    body_2 = (
+        f"Beyond technical reporting, I specialize in bridging executive decision-making with day-to-day operational "
+        f"reality—building clear KPI dashboards, auditing scheduling and payroll workflows, and translating complex "
+        f"numbers into practical actions. Bilingual in English and Spanish, I communicate effectively across both "
+        f"leadership and frontline teams to keep projects moving smoothly."
+    )
+
+    closing = (
+        f"I would welcome the opportunity to discuss how my background in {skills_phrase} and operational "
+        f"analytics can support {comp_clean}'s goals. Thank you for your time and consideration, and please feel "
+        f"free to reach me directly at {phone} or {email}."
+    )
+
+    full_text = (
+        f"{candidate_name}\n"
+        f"{location} | {phone} | {email} | {website}\n\n"
+        f"{today_str}\n\n"
+        f"{mgr_clean}\n"
+        f"{comp_clean}\n\n"
+        f"Re: Application for {role_clean}\n\n"
+        f"Dear {mgr_clean},\n\n"
+        f"{opening}\n\n"
+        f"{body_1}\n\n"
+        f"{body_2}\n\n"
+        f"{closing}\n\n"
+        f"Sincerely,\n\n"
+        f"{candidate_name}"
+    )
+
+    return {
+        "candidate_name": candidate_name,
+        "contact_line": f"{location} | {phone} | {email} | {website}",
+        "date": today_str,
+        "hiring_manager": mgr_clean,
+        "company_name": comp_clean,
+        "target_role": role_clean,
+        "paragraphs": [opening, body_1, body_2, closing],
+        "full_text": full_text,
+    }
+
+
+def generate_cover_letter_pdf(letter_data: dict) -> bytes:
+    if _CL_FPDF is None:
+        raise RuntimeError("fpdf is not installed. Run: pip install fpdf2")
+
+    pdf = _CL_FPDF(orientation="P", unit="mm", format="Letter")
+    pdf.set_auto_page_break(auto=True, margin=18)
+    pdf.add_page()
+    pdf.set_margins(20, 18, 20)
+    eff_w = pdf.w - pdf.l_margin - pdf.r_margin
+
+    # Header
+    pdf.set_font("Helvetica", "B", 15)
+    pdf.set_text_color(15, 76, 92)
+    pdf.cell(eff_w, 7, _clean_pdf_text(letter_data["candidate_name"]), ln=True)
+
+    pdf.set_font("Helvetica", "", 9.5)
+    pdf.set_text_color(80, 80, 80)
+    pdf.cell(eff_w, 5, _clean_pdf_text(letter_data["contact_line"]), ln=True)
+
+    # Divider line
+    y_line = pdf.get_y() + 2
+    pdf.set_draw_color(15, 76, 92)
+    pdf.set_line_width(0.5)
+    pdf.line(pdf.l_margin, y_line, pdf.w - pdf.r_margin, y_line)
+    pdf.ln(7)
+
+    # Date & Recipient
+    pdf.set_font("Helvetica", "", 10.5)
+    pdf.set_text_color(30, 30, 30)
+    pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["date"]), ln=True)
+    pdf.ln(3)
+    pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["hiring_manager"]), ln=True)
+    pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["company_name"]), ln=True)
+    pdf.ln(4)
+
+    # Subject line
+    pdf.set_font("Helvetica", "B", 10.5)
+    pdf.cell(eff_w, 5.5, _clean_pdf_text(f"Re: Application for {letter_data['target_role']}"), ln=True)
+    pdf.ln(4)
+
+    # Salutation
+    pdf.set_font("Helvetica", "", 10.5)
+    pdf.cell(eff_w, 5.5, _clean_pdf_text(f"Dear {letter_data['hiring_manager']},"), ln=True)
+    pdf.ln(3)
+
+    # Body Paragraphs
+    for para in letter_data["paragraphs"]:
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(eff_w, 5.5, _clean_pdf_text(para))
+        pdf.ln(3)
+
+    # Sign-off
+    pdf.ln(2)
+    pdf.cell(eff_w, 5.5, "Sincerely,", ln=True)
+    pdf.ln(6)
+    pdf.set_font("Helvetica", "B", 10.5)
+    pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["candidate_name"]), ln=True)
+
+    out = pdf.output(dest="S")
+    if isinstance(out, str):
+        return out.encode("latin-1")
+    return bytes(out)

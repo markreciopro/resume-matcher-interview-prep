@@ -522,3 +522,71 @@ if analyze_btn:
             mime="text/csv",
             use_container_width=True
         )
+
+# ==========================================================
+# COVER LETTER UI & PDF DOWNLOAD
+# ==========================================================
+import re as _cl_re
+import streamlit as _cl_st
+from analyzer import build_cover_letter_text as _build_cl, generate_cover_letter_pdf as _gen_cl_pdf
+
+_cl_st.divider()
+_cl_st.subheader("Tailored Cover Letter & PDF Export")
+
+_cl_col1, _cl_col2, _cl_col3 = _cl_st.columns(3)
+with _cl_col1:
+    _cl_role = _cl_st.text_input(
+        "Target Job Title (Cover Letter)",
+        value=_cl_st.session_state.get("target_role", "Data and Business Analyst"),
+        key="cl_target_role",
+    )
+with _cl_col2:
+    _cl_company = _cl_st.text_input(
+        "Company Name",
+        value=_cl_st.session_state.get("company_name", ""),
+        placeholder="e.g., Keller Williams Realty",
+        key="cl_company_name",
+    )
+with _cl_col3:
+    _cl_manager = _cl_st.text_input(
+        "Hiring Manager / Recruiter",
+        value="Hiring Manager",
+        placeholder="e.g., Lance Wilson",
+        key="cl_hiring_manager",
+    )
+
+_cl_jd = (
+    _cl_st.session_state.get("job_description")
+    or _cl_st.session_state.get("jd_text")
+    or ""
+)
+
+_letter_obj = _build_cl(
+    target_role=_cl_role,
+    company_name=_cl_company if _cl_company.strip() else "Hiring Team",
+    job_description=_cl_jd,
+    hiring_manager=_cl_manager if _cl_manager.strip() else "Hiring Manager",
+)
+
+_edited_cl_text = _cl_st.text_area(
+    "Review or Edit Cover Letter Before Downloading PDF",
+    value=_letter_obj["full_text"],
+    height=320,
+    key="cl_editable_preview",
+)
+
+# Sync user edits back into paragraphs for PDF export
+_blocks = [b.strip() for b in _edited_cl_text.strip().split("\n\n") if b.strip()]
+if len(_blocks) >= 7:
+    _letter_obj["paragraphs"] = _blocks[5:-2]
+
+_safe_role_slug = _cl_re.sub(r"[^A-Za-z0-9]+", "_", _cl_role.strip() or "Role").strip("_")
+_cl_pdf_bytes = _gen_cl_pdf(_letter_obj)
+
+_cl_st.download_button(
+    label="Download Cover Letter (PDF)",
+    data=_cl_pdf_bytes,
+    file_name=f"Mark_Recio_Cover_Letter_{_safe_role_slug}.pdf",
+    mime="application/pdf",
+    key="download_cover_letter_pdf_btn",
+)
