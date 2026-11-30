@@ -927,7 +927,7 @@ def build_indeed_easy_apply_links(
     return links
 
 # ==========================================================
-# COVER LETTER BUILDER (MIRRORS TAILORED RESUME & JD)
+# COVER LETTER BUILDER (BLANK DEFAULTS, RESUME & JD ALIGNED)
 # ==========================================================
 import re as _cl_re_a
 from datetime import date as _cl_date_a
@@ -955,7 +955,7 @@ def _clean_pdf_str(text: str) -> str:
     return text.encode("latin-1", "replace").decode("latin-1")
 
 
-def _parse_resume_context(resume_ctx) -> dict:
+def _extract_resume_context(resume_ctx) -> dict:
     out = {"role": "", "company": "", "skills": [], "bullets": []}
     if not resume_ctx:
         return out
@@ -1035,10 +1035,10 @@ def build_cover_letter_text(
     website: str = "marec.site",
 ) -> dict:
     today_str = _cl_date_a.today().strftime("%B %d, %Y")
-    res = _parse_resume_context(resume_context)
+    res = _extract_resume_context(resume_context)
 
-    role_val = (target_role or res["role"] or "").strip()
-    company_val = (company_name or res["company"] or "").strip()
+    role_val = (target_role or "").strip()
+    company_val = (company_name or "").strip()
     manager_val = (hiring_manager or "").strip()
 
     themes = _extract_jd_themes(job_description, role_val)
@@ -1106,6 +1106,8 @@ def build_cover_letter_text(
         "hiring_manager": manager_val,
         "company_name": company_val,
         "target_role": role_val,
+        "topics": themes,
+        "tools": res["skills"],
         "paragraphs": [p1, p2, p3, p4],
         "full_text": full_text,
     }
