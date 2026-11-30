@@ -42,7 +42,7 @@ with r_col1:
 with r_col2:
     target_company = st.text_input("Company Name (Optional)", value="", placeholder="Auto-detected from JD if blank")
 with r_col3:
-    target_location = st.text_input("City, State or Zip (Optional)", value="Las Vegas, NV")
+    target_location = st.text_input("City, State or Zip (Optional)", value="", NV")
 with r_col4:
     st.write("")
     st.write("")
@@ -635,3 +635,4 @@ _cl_st.download_button(
     mime="application/pdf",
     key="cl_download_pdf_blank_final",
 )
+
