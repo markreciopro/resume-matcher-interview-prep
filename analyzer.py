@@ -926,13 +926,10 @@ def build_indeed_easy_apply_links(
 
     return links
 
-
-
-
-
 # ==========================================================
-# COVER LETTER BUILDER & PDF EXPORTER
+# COVER LETTER BUILDER & PDF EXPORTER (RESUME-ALIGNED & JD-FOCUSED)
 # ==========================================================
+import re as _cl_re_mod
 from datetime import date as _cl_date
 try:
     from fpdf import FPDF as _CL_FPDF
@@ -958,6 +955,70 @@ def _clean_pdf_text(text: str) -> str:
     return text.encode("latin-1", "replace").decode("latin-1")
 
 
+def _extract_jd_insights(jd_text: str, target_role: str) -> dict:
+    combined = f"{target_role or ''} {jd_text or ''}".lower()
+
+    topic_rules = [
+        ("kpi & bi dashboards", [r"\bdashboard", r"\bkpi", r"\bvisualization", r"\breporting\b", r"\bscorecard"]),
+        ("data cleaning & integration", [r"\bclean", r"\bwrangl", r"\betl\b", r"\bpipeline", r"\bconsolidat", r"\bdata quality", r"\bdata integrity"]),
+        ("workforce & labor analytics", [r"\bworkforce", r"\blabor\b", r"\bheadcount", r"\bturnover", r"\bretention", r"\butilization", r"\bstaffing"]),
+        ("payroll & timekeeping accuracy", [r"\bpayroll", r"\btimekeeping", r"\btimecard", r"\bovertime", r"\bhris\b", r"\bhcm\b"]),
+        ("forecasting & planning", [r"\bforecast", r"\bpredict", r"\btrend", r"\bbudget", r"\bcapacity", r"\bplanning\b"]),
+        ("compliance & process audits", [r"\bcompliance", r"\baudit", r"\bpolicy", r"\bgovernance", r"\bwork-rule", r"\bstandardiz"]),
+        ("recruiting & talent operations", [r"\brecruit", r"\btalent", r"\bcandidate", r"\bonboard", r"\bhiring\b", r"\brequisition"]),
+        ("stakeholder & executive insights", [r"\bstakeholder", r"\bexecutive", r"\bleadership", r"\bcross-functional", r"\bad.?hoc", r"\brecommend"]),
+    ]
+
+    matched_topics = []
+    for label, patterns in topic_rules:
+        if any(_cl_re_mod.search(p, combined) for p in patterns):
+            matched_topics.append(label)
+
+    if not matched_topics:
+        matched_topics = [
+            "kpi & bi dashboards",
+            "data cleaning & integration",
+            "workforce & operational analytics",
+            "stakeholder & executive insights",
+        ]
+
+    tool_rules = [
+        ("SQL", r"\bsql\b"),
+        ("Power BI", r"\bpower\s*bi\b"),
+        ("Tableau", r"\btableau\b"),
+        ("Python", r"\bpython\b"),
+        ("R", r"(?<![a-zA-Z])r(?![a-zA-Z0-9_])"),
+        ("Excel", r"\bexcel\b"),
+    ]
+    matched_tools = [name for name, pat in tool_rules if _cl_re_mod.search(pat, combined)]
+    if not matched_tools:
+        matched_tools = ["SQL", "Power BI", "Tableau", "Excel"]
+
+    # Extract up to two crisp requirement phrases from bullet-like or sentence lines in the JD
+    jd_highlights = []
+    if jd_text and jd_text.strip():
+        raw_lines = _cl_re_mod.split(r"[\r\n]+", jd_text)
+        for line in raw_lines:
+            cleaned = _cl_re_mod.sub(r"^[\s\-\*\u2022\d\.\)\(]+", "", line).strip()
+            if 35 <= len(cleaned) <= 165 and any(
+                w in cleaned.lower()
+                for w in [
+                    "analy", "report", "data", "dashboard", "sql", "excel",
+                    "payroll", "hris", "compliance", "forecast", "process",
+                    "collaborat", "stakeholder", "recruit", "schedule", "metric",
+                ]
+            ):
+                jd_highlights.append(cleaned.rstrip("."))
+            if len(jd_highlights) >= 2:
+                break
+
+    return {
+        "topics": matched_topics[:4],
+        "tools": matched_tools[:5],
+        "jd_highlights": jd_highlights,
+    }
+
+
 def build_cover_letter_text(
     target_role: str = "Data and Business Analyst",
     company_name: str = "Hiring Team",
@@ -974,57 +1035,51 @@ def build_cover_letter_text(
     comp_clean = (company_name or "Your Organization").strip()
     mgr_clean = (hiring_manager or "Hiring Manager").strip()
 
-    jd_lower = (job_description or "").lower()
-    focus_skills = []
-    skill_map = [
-        ("power bi", "Power BI"),
-        ("tableau", "Tableau"),
-        ("sql", "SQL"),
-        ("python", "Python"),
-        ("r ", "R"),
-        ("excel", "Advanced Excel"),
-        ("payroll", "payroll & timekeeping reconciliation"),
-        ("hris", "HRIS & workforce reporting"),
-        ("recruit", "recruiting & staffing coordination"),
-        ("forecast", "demand & labor forecasting"),
-        ("compliance", "work-rule compliance auditing"),
-        ("hospitality", "hospitality & multi-site operations"),
-    ]
-    for key, label in skill_map:
-        if key in jd_lower and label not in focus_skills:
-            focus_skills.append(label)
+    insights = _extract_jd_insights(job_description, role_clean)
+    tools_str = ", ".join(insights["tools"])
+    topics_str = ", ".join(insights["topics"][:3])
+    primary_topic = insights["topics"][0]
 
-    if not focus_skills:
-        focus_skills = ["SQL", "Power BI", "Tableau", "Python", "workforce & operations analytics"]
-
-    skills_phrase = ", ".join(focus_skills[:4])
+    jd_alignment_clause = ""
+    if insights["jd_highlights"]:
+        jd_alignment_clause = (
+            f" Your posting specifically calls for strengths around {insights['jd_highlights'][0].lower()}, "
+            f"which aligns closely with how I structure reporting and operational workflows."
+        )
+    else:
+        jd_alignment_clause = (
+            f" Your role emphasizes {topics_str}, areas where I bring both hands-on technical execution "
+            f"and practical operational judgment."
+        )
 
     opening = (
-        f"I am writing to express my strong interest in the {role_clean} position at {comp_clean}. "
-        f"With an MBA, a Graduate Certificate in Strategic Innovation & Change, and hands-on experience "
-        f"turning workforce, payroll, and operational data into measurable cost and efficiency gains, "
-        f"I bring an immediate, results-focused analytical toolkit to your team."
+        f"I am writing to express my strong interest in the {role_clean} opportunity with {comp_clean}. "
+        f"Bringing an MBA, a Graduate Certificate in Strategic Innovation & Change, and proven experience "
+        f"turning complex operational, workforce, and reporting data into clear decisions, I am excited by "
+        f"the chance to contribute to {comp_clean}.{jd_alignment_clause}"
     )
 
     body_1 = (
-        f"In my recent consulting and workforce analytics work with MAREC Insights and Synergy Staffing Solutions, "
-        f"I consolidated multi-source payroll, recruiting, and operational datasets using {skills_phrase}—cutting "
-        f"weekly reporting turnaround time by 40%. Previously, as Operations & Workforce Coordinator at Bella Brite "
-        f"Services, I optimized crew scheduling, timekeeping, and labor utilization across multi-site Las Vegas "
-        f"operations, reducing operating expenses by 15% while maintaining strict work-rule compliance."
+        f"In my recent analytics and consulting work with MAREC Insights and Synergy Staffing Solutions, "
+        f"I consolidated multi-source workforce, payroll, and recruiting data using {tools_str}—reducing "
+        f"weekly reporting turnaround time by 40% while building clear KPI views on headcount, cost, "
+        f"utilization, and demand. Previously, as Operations & Workforce Coordinator at Bella Brite Services, "
+        f"I streamlined crew scheduling, timekeeping, and work-rule compliance across multi-site Las Vegas "
+        f"operations, cutting operating expenses by 15% and reducing manual pay-period tracking effort."
     )
 
     body_2 = (
-        f"Beyond technical reporting, I specialize in bridging executive decision-making with day-to-day operational "
-        f"reality—building clear KPI dashboards, auditing scheduling and payroll workflows, and translating complex "
-        f"numbers into practical actions. Bilingual in English and Spanish, I communicate effectively across both "
-        f"leadership and frontline teams to keep projects moving smoothly."
+        f"What sets my approach apart is connecting technical analysis ({tools_str}) directly to "
+        f"day-to-day execution in {primary_topic} and {insights['topics'][1] if len(insights['topics']) > 1 else 'process improvement'}. "
+        f"Whether auditing records for accuracy, building repeatable dashboards for decision-makers, or "
+        f"partnering across teams—including bilingual communication in English and Spanish—I focus on "
+        f"deliverables that are accurate, easy to act on, and built to last."
     )
 
     closing = (
-        f"I would welcome the opportunity to discuss how my background in {skills_phrase} and operational "
-        f"analytics can support {comp_clean}'s goals. Thank you for your time and consideration, and please feel "
-        f"free to reach me directly at {phone} or {email}."
+        f"I would welcome the opportunity to share how my background in {tools_str} and operational "
+        f"analytics can support {comp_clean} as a {role_clean}. Thank you for your time and consideration; "
+        f"you can reach me directly at {phone} or {email}."
     )
 
     full_text = (
@@ -1050,6 +1105,8 @@ def build_cover_letter_text(
         "hiring_manager": mgr_clean,
         "company_name": comp_clean,
         "target_role": role_clean,
+        "topics": insights["topics"],
+        "tools": insights["tools"],
         "paragraphs": [opening, body_1, body_2, closing],
         "full_text": full_text,
     }
@@ -1065,7 +1122,7 @@ def generate_cover_letter_pdf(letter_data: dict) -> bytes:
     pdf.set_margins(20, 18, 20)
     eff_w = pdf.w - pdf.l_margin - pdf.r_margin
 
-    # Header
+    # Header matching clean resume style
     pdf.set_font("Helvetica", "B", 15)
     pdf.set_text_color(15, 76, 92)
     pdf.cell(eff_w, 7, _clean_pdf_text(letter_data["candidate_name"]), ln=True)
@@ -1074,14 +1131,12 @@ def generate_cover_letter_pdf(letter_data: dict) -> bytes:
     pdf.set_text_color(80, 80, 80)
     pdf.cell(eff_w, 5, _clean_pdf_text(letter_data["contact_line"]), ln=True)
 
-    # Divider line
     y_line = pdf.get_y() + 2
     pdf.set_draw_color(15, 76, 92)
     pdf.set_line_width(0.5)
     pdf.line(pdf.l_margin, y_line, pdf.w - pdf.r_margin, y_line)
     pdf.ln(7)
 
-    # Date & Recipient
     pdf.set_font("Helvetica", "", 10.5)
     pdf.set_text_color(30, 30, 30)
     pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["date"]), ln=True)
@@ -1090,23 +1145,19 @@ def generate_cover_letter_pdf(letter_data: dict) -> bytes:
     pdf.cell(eff_w, 5.5, _clean_pdf_text(letter_data["company_name"]), ln=True)
     pdf.ln(4)
 
-    # Subject line
     pdf.set_font("Helvetica", "B", 10.5)
     pdf.cell(eff_w, 5.5, _clean_pdf_text(f"Re: Application for {letter_data['target_role']}"), ln=True)
     pdf.ln(4)
 
-    # Salutation
     pdf.set_font("Helvetica", "", 10.5)
     pdf.cell(eff_w, 5.5, _clean_pdf_text(f"Dear {letter_data['hiring_manager']},"), ln=True)
     pdf.ln(3)
 
-    # Body Paragraphs
     for para in letter_data["paragraphs"]:
         pdf.set_x(pdf.l_margin)
         pdf.multi_cell(eff_w, 5.5, _clean_pdf_text(para))
         pdf.ln(3)
 
-    # Sign-off
     pdf.ln(2)
     pdf.cell(eff_w, 5.5, "Sincerely,", ln=True)
     pdf.ln(6)

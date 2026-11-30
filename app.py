@@ -524,11 +524,31 @@ if analyze_btn:
         )
 
 # ==========================================================
-# COVER LETTER UI & PDF DOWNLOAD
+# COVER LETTER UI & PDF DOWNLOAD (AUTO-SYNCED WITH ROLE & JD)
 # ==========================================================
 import re as _cl_re
 import streamlit as _cl_st
 from analyzer import build_cover_letter_text as _build_cl, generate_cover_letter_pdf as _gen_cl_pdf
+
+def _find_session_value(keys_list, default_val=""):
+    for k in keys_list:
+        val = _cl_st.session_state.get(k)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return default_val
+
+_synced_role = _find_session_value(
+    ["target_role", "role_title", "job_title", "selected_role", "target_job_title"],
+    "Data and Business Analyst",
+)
+_synced_company = _find_session_value(
+    ["company_name", "company", "target_company", "employer_name"],
+    "",
+)
+_synced_jd = _find_session_value(
+    ["job_description", "jd_text", "job_desc", "pasted_jd", "description_input"],
+    "",
+)
 
 _cl_st.divider()
 _cl_st.subheader("Tailored Cover Letter & PDF Export")
@@ -537,13 +557,13 @@ _cl_col1, _cl_col2, _cl_col3 = _cl_st.columns(3)
 with _cl_col1:
     _cl_role = _cl_st.text_input(
         "Target Job Title (Cover Letter)",
-        value=_cl_st.session_state.get("target_role", "Data and Business Analyst"),
+        value=_synced_role,
         key="cl_target_role",
     )
 with _cl_col2:
     _cl_company = _cl_st.text_input(
         "Company Name",
-        value=_cl_st.session_state.get("company_name", ""),
+        value=_synced_company,
         placeholder="e.g., Keller Williams Realty",
         key="cl_company_name",
     )
@@ -555,17 +575,28 @@ with _cl_col3:
         key="cl_hiring_manager",
     )
 
-_cl_jd = (
-    _cl_st.session_state.get("job_description")
-    or _cl_st.session_state.get("jd_text")
-    or ""
+_cl_jd_override = _cl_st.text_area(
+    "Job Description Focus (Auto-uses your main JD if left blank)",
+    value=_synced_jd,
+    height=110,
+    placeholder="Paste or review the job description here so the cover letter highlights matching skills, tools, and priorities...",
+    key="cl_jd_focus_input",
 )
+
+_active_jd = _cl_jd_override.strip() or _synced_jd
 
 _letter_obj = _build_cl(
     target_role=_cl_role,
     company_name=_cl_company if _cl_company.strip() else "Hiring Team",
-    job_description=_cl_jd,
+    job_description=_active_jd,
     hiring_manager=_cl_manager if _cl_manager.strip() else "Hiring Manager",
+)
+
+_cl_st.caption(
+    "JD Focus Matched: "
+    + ", ".join(t.title() for t in _letter_obj["topics"])
+    + "  |  Tools Highlighted: "
+    + ", ".join(_letter_obj["tools"])
 )
 
 _edited_cl_text = _cl_st.text_area(
@@ -575,7 +606,6 @@ _edited_cl_text = _cl_st.text_area(
     key="cl_editable_preview",
 )
 
-# Sync user edits back into paragraphs for PDF export
 _blocks = [b.strip() for b in _edited_cl_text.strip().split("\n\n") if b.strip()]
 if len(_blocks) >= 7:
     _letter_obj["paragraphs"] = _blocks[5:-2]
